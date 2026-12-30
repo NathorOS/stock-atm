@@ -56,7 +56,7 @@
 
       .seccion-app { display: none; }
       #seccionCodigos { display: block; }
-      #divFechaIngreso, #divCliente { display: none; }
+      #divFechaIngreso, #divRemitoStock, #divCliente { display: none; }
 
       /* Tablero / Reporte / Admin (partes nuevas, mismo estilo) */
       .wide-ok { transition: max-width .2s; }
@@ -309,6 +309,11 @@
                 <input type="date" class="form-control form-control-lg" id="fechaIngreso">
               </div>
 
+              <div class="mb-4" id="divRemitoStock" style="display:none;">
+                <label class="form-label"><i class="bi bi-receipt text-success me-2"></i>N° de Remito</label>
+                <input type="text" class="form-control form-control-lg fw-bold" id="remitoStock" placeholder="Ej: R-12345" autocomplete="off">
+              </div>
+
               <div class="mb-4">
                 <label class="form-label"><i class="bi bi-boxes text-info me-2"></i>Cantidad (Big Bags)</label>
                 <input type="number" class="form-control form-control-lg" id="cantidad" min="1" step="1" placeholder="Ej: 10" required>
@@ -368,8 +373,8 @@
             </div>
             <div class="table-responsive">
               <table class="table table-sm align-middle" style="font-size: 0.85rem;">
-                <thead><tr class="text-secondary"><th>Fecha</th><th>Tipo</th><th class="text-center">Cant.</th><th>Destino</th></tr></thead>
-                <tbody id="tablaStock"><tr><td colspan="4" class="text-center py-3"><div class="spinner-border text-success spinner-border-sm" role="status"></div> Cargando datos...</td></tr></tbody>
+                <thead><tr class="text-secondary"><th>Fecha</th><th>Tipo</th><th class="text-center">Cant.</th><th>Destino</th><th>Remito</th></tr></thead>
+                <tbody id="tablaStock"><tr><td colspan="5" class="text-center py-3"><div class="spinner-border text-success spinner-border-sm" role="status"></div> Cargando datos...</td></tr></tbody>
               </table>
             </div>
           </div>
@@ -658,7 +663,7 @@
         ins.forEach(function (i) {
           var v = i.value, mal = '';
           if (v) { llenos++; if (v.length !== L) mal = 'largo'; else if (vistos[v] > 1) mal = 'dup'; }
-          i.classList.toggle('input-raro', mal === 'largo'); i.classList.toggle('input-alerta', mal === 'dup');
+          i.classList.toggle('input-bueno', !mal && !!v); i.classList.toggle('input-raro', mal === 'largo'); i.classList.toggle('input-alerta', mal === 'dup');
           if (mal === 'dup' && errs.indexOf('Hay códigos repetidos.') < 0) errs.push('Hay códigos repetidos.');
           if (mal === 'largo' && errs.indexOf('Cada código debe tener ' + L + ' dígitos.') < 0) errs.push('Cada código debe tener ' + L + ' dígitos.');
         });
@@ -828,6 +833,7 @@
         var t = this.value;
         document.getElementById('divFechaIngreso').style.display = (t === 'Ingreso') ? 'block' : 'none';
         document.getElementById('fechaIngreso').required = (t === 'Ingreso');
+        document.getElementById('divRemitoStock').style.display = (t === 'Ingreso') ? 'block' : 'none';
         document.getElementById('divCliente').style.display = (t === 'Consumo' || t === 'Rotura') ? 'block' : 'none';
         document.getElementById('cliente').required = (t === 'Consumo' || t === 'Rotura');
       });
@@ -837,7 +843,7 @@
         var datos = {
           tipo: t, fecha: t === 'Ingreso' ? document.getElementById('fechaIngreso').value : '', cantidad: document.getElementById('cantidad').value,
           destino: t === 'Ingreso' ? '' : document.getElementById('cliente').value, responsable: document.getElementById('responsableStock').value,
-          obs: document.getElementById('observaciones').value
+          obs: document.getElementById('observaciones').value, remito: t === 'Ingreso' ? document.getElementById('remitoStock').value : ''
         };
         var r = await enviar('registrarMovimiento', datos, document.getElementById('btnGuardarStock'), 'msjStock', 'Guardando el movimiento…');
         if (r) {
@@ -862,7 +868,7 @@
         cargando('Actualizando el tablero…');
         var res; try { res = await Promise.all([leer('obtenerTablero', sel || document.getElementById('loteTablero').value || ''), leer('obtenerStock')]); } finally { listo(); }
         var t = res[0], s = res[1];
-        if (s.error) document.getElementById('tablaStock').innerHTML = '<tr><td colspan="4" class="text-danger text-center py-3">' + esc(s.error) + '</td></tr>';
+        if (s.error) document.getElementById('tablaStock').innerHTML = '<tr><td colspan="5" class="text-danger text-center py-3">' + esc(s.error) + '</td></tr>';
         else renderStock(s);
         if (t.error) { document.getElementById('kpisTablero').innerHTML = '<div class="col-12 text-danger fw-bold">' + esc(t.error) + '</div>'; return; }
         var k = t.kpis, u = t.umbral;
@@ -898,10 +904,10 @@
         grafico('chStock', { type: 'line', data: { labels: serie.map(function (x) { return x.fecha.split('-').reverse().join('/'); }), datasets: [{ label: 'Stock', data: serie.map(function (x) { return x.saldo; }), borderColor: COL.verde, backgroundColor: 'rgba(32,139,58,.12)', fill: true, stepped: true, pointRadius: 2, borderWidth: 2 }] }, options: { plugins: { legend: { display: false } }, scales: ejes('Big bags') } });
         grafico('chDest', { type: 'bar', data: { labels: s.destinos.map(function (d) { return d.destino; }), datasets: [{ label: 'Big bags', data: s.destinos.map(function (d) { return d.cantidad; }), backgroundColor: COL.verde, borderRadius: 4 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true }, y: { grid: { display: false } } } } });
         var h = '';
-        if (!s.recientes.length) h = '<tr><td colspan="4" class="text-center text-muted py-3">No hay movimientos registrados.</td></tr>';
+        if (!s.recientes.length) h = '<tr><td colspan="5" class="text-center text-muted py-3">No hay movimientos registrados.</td></tr>';
         s.recientes.forEach(function (m) {
           var cl = m.tipo === 'Consumo' ? 'badge-consumo' : (m.tipo === 'Rotura' ? 'badge-rotura' : 'badge-ingreso'), sg = m.tipo === 'Ingreso' ? '+' : '-';
-          h += '<tr><td class="text-muted">' + esc(m.fecha) + '</td><td><span class="badge ' + cl + ' border border-light-subtle">' + esc(m.tipo) + '</span></td><td class="text-center fw-bold">' + sg + m.cantidad + '</td><td class="text-muted">' + esc(m.destino) + '</td></tr>';
+          h += '<tr><td class="text-muted">' + esc(m.fecha) + '</td><td><span class="badge ' + cl + ' border border-light-subtle">' + esc(m.tipo) + '</span></td><td class="text-center fw-bold">' + sg + m.cantidad + '</td><td class="text-muted">' + esc(m.destino) + '</td><td class="text-muted">' + esc(m.remito || '') + '</td></tr>';
         });
         document.getElementById('tablaStock').innerHTML = h;
       }
@@ -1194,7 +1200,7 @@
         alta: ['loteCodigos', 'respCodigos', 'remitoCodigos', 'tipoLoteCodigos', 'tratCodigos'],
         o2: ['loteO2', 'instanciaO2', 'fechaO2', 'mezclaO2', 'porcN2', 'porcCO2', 'tubosN2', 'tubosCO2', 'destinoO2', 'respO2', 'obsProdO2', 'obsCalidadO2'],
         reemplazo: ['loteExportacion', 'posicionSaliente', 'loteBackup', 'posicionEntrante', 'respReemplazo'],
-        stock: ['tipo', 'fechaIngreso', 'cantidad', 'cliente', 'responsableStock', 'observaciones']
+        stock: ['tipo', 'fechaIngreso', 'remitoStock', 'cantidad', 'cliente', 'responsableStock', 'observaciones']
       };
       var BORR_FORM = { alta: 'formularioCodigos', o2: 'formularioO2', reemplazo: 'formularioReemplazo', stock: 'formularioStock' };
       var BORR_SECCION = { alta: 'seccionCodigos', o2: 'seccionO2', reemplazo: 'seccionO2', stock: 'seccionFormulario' };
@@ -1280,7 +1286,7 @@
       function resetStock() {
         var resp = document.getElementById('responsableStock').value;
         document.getElementById('formularioStock').reset(); document.getElementById('responsableStock').value = resp;
-        ['divFechaIngreso', 'divCliente'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+        ['divFechaIngreso', 'divRemitoStock', 'divCliente'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
         borrarBorrador('stock');
       }
       async function descartarSeccion(seccion, banner) {
